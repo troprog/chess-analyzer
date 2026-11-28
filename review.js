@@ -16,6 +16,7 @@ async function open(pgn, meta){
   try { g = CA.buildGame(pgn, meta); }
   catch(e){ if (meta && meta.onError) meta.onError(e); return false; }
   await CA.markBook(g);
+  g.meta.acceptAny = true;
   G = g; ply = 0; V = null; sel = null;
   flipped = !!(meta && meta.myColor === 'b');
   $('#analysis').hidden = false;
@@ -30,10 +31,16 @@ async function run(){
   const g = G, id = ++runId, depth = +depthSel.value;
   g.evals = []; g.cls = []; g.acc = []; g.loss = [];
   try { (await CA.getEngine('review')).cancel('g'); } catch(e){}
-  const saved = await CA.loadAnalysis(g.key);
+  let saved = await CA.loadAnalysis(g.key);
+  const ok = s => s && s.evals && s.evals.length === g.fens.length && (s.depth >= depth || g.meta.acceptAny);
+  if (!ok(saved) && window.Cloud) {
+    const u = (store.get('ca.user') || '').toLowerCase();
+    const c = u ? await Cloud.evals(u, g.key, Cloud.monthsOf(g.H, g.meta.end)) : null;
+    if (c && (!saved || c.depth >= (saved.depth || 0))) saved = c;
+  }
   if (id !== runId) return;
-  if (saved && saved.evals && saved.evals.length === g.fens.length && (saved.depth >= depth || g.meta.fromHistory)) {
-    CA.applyEvals(g, saved.evals); g.depthUsed = saved.depth; finish(); return;
+  if (ok(saved)) {
+    CA.applyEvals(g, saved.evals); g.depthUsed = saved.depth; g.cloud = !!saved.cloud; finish(); return;
   }
   setProg(0, 'Cargando Stockfish…');
   try {
@@ -45,7 +52,7 @@ async function run(){
     }});
     if (!ok) return;
   } catch(e){ setProg(null); $('#info').innerHTML = '<p class="note warn">No se pudo iniciar el motor en este navegador.</p>'; return; }
-  g.depthUsed = depth;
+  g.depthUsed = depth; g.cloud = false;
   await CA.saveAnalysis(g, depth);
   if (id === runId) finish();
 }
@@ -191,7 +198,7 @@ function renderSummary(){
   if (cc) h += `<span class="lab" style="color:var(--muted)">Según chess.com</span><span class="c">${cc.white != null ? cc.white.toFixed(1) : '–'}</span><span class="c">${cc.black != null ? cc.black.toFixed(1) : '–'}</span>`;
   h += '<span class="sep"></span>';
   for (const k of ORDER) h += `<span class="lab"><span class="chip" style="background:${CLS[k].c}">${CLS[k].s}</span>${CLS[k].n}</span><span class="c">${w[k] || 0}</span><span class="c">${b[k] || 0}</span>`;
-  if (G.depthUsed) h += `<span class="sep"></span><span class="lab" style="color:var(--muted);grid-column:1/-1">Análisis a profundidad ${G.depthUsed}</span>`;
+  if (G.depthUsed) h += `<span class="sep"></span><span class="lab" style="color:var(--muted);grid-column:1/-1">Análisis a profundidad ${G.depthUsed}${G.cloud ? ' · hecho en la nube' : ''}</span>`;
   el.innerHTML = h;
 }
 
@@ -468,7 +475,7 @@ const graphPick = e => { if (!G) return; const r = graphEl.getBoundingClientRect
 graphEl.addEventListener('pointerdown', e => { graphPick(e); graphEl.setPointerCapture(e.pointerId); });
 graphEl.addEventListener('pointermove', e => { if (e.buttons) graphPick(e); });
 const graphRO = new ResizeObserver(() => renderGraph()); graphRO.observe(graphEl);
-depthSel.addEventListener('change', () => { store.set('ca.depth', depthSel.value); if (G) { G.meta.fromHistory = false; run(); } });
+depthSel.addEventListener('change', () => { store.set('ca.depth', depthSel.value); if (G) { G.meta.acceptAny = false; run(); } });
 
 return { open, go, get G(){ return G; }, get V(){ return V; }, playMove, exitVariation, get live(){ return live; } };
 })();

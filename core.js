@@ -25,7 +25,16 @@ const idb = (() => {
     get: (st, k) => tx(st, 'readonly', s => s.get(k)).catch(() => null),
     set: (st, k, v) => tx(st, 'readwrite', s => s.put(v, k)).catch(() => null),
     all: st => tx(st, 'readonly', s => s.getAll()).catch(() => []),
-    keys: st => tx(st, 'readonly', s => s.getAllKeys()).catch(() => [])
+    keys: st => tx(st, 'readonly', s => s.getAllKeys()).catch(() => []),
+    /* guarda muchas filas en una transacción, sin pisar análisis más profundos */
+    mergeMany: async (st, rows) => {
+      const db = await open();
+      return new Promise((res, rej) => {
+        const t = db.transaction(st, 'readwrite'), s = t.objectStore(st);
+        for (const [k, v] of rows) { const g = s.get(k); g.onsuccess = () => { const old = g.result; if (!old || (old.depth || 0) <= (v.depth || 0)) s.put(v, k); }; }
+        t.oncomplete = () => res(rows.length); t.onerror = () => rej(t.error);
+      }).catch(() => 0);
+    }
   };
 })();
 

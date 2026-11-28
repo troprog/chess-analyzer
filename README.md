@@ -15,6 +15,11 @@ Analizador de partidas de chess.com tipo *game review*, 100 % en el navegador: h
 - Análisis masivo con Stockfish: reparto de jugadas, precisión por fase, tipos de error, efecto del reloj y tus errores más caros para repasar.
 - Exporta a Excel (3 hojas) y CSV.
 
+**Análisis en la nube (GitHub Actions)**
+- `.github/workflows/analizar.yml` corre cada noche (y a mano desde Actions → «Analizar partidas» → Run workflow): baja las partidas nuevas de chess.com, las analiza con Stockfish nativo usando la misma lógica del sitio (`tools/analyze.mjs` + `core.js`) y guarda los resultados en la rama `datos`.
+- `.github/workflows/pages.yml` publica el sitio junto con `data/` (la rama `datos`) en GitHub Pages.
+- El sitio lee `data/<usuario>/index.json`, `sums-AAAA-MM.json` (resúmenes para el historial) y `ev-AAAA-MM.json` (evaluaciones para la revisión).
+
 Sitio estático sin servidor ni claves. El motor va en `sf.js` + `sf-wasm-1..3.bin` (se reensambla en el navegador), con unpkg como respaldo.
 
 Créditos: [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2), piezas cburnett (CC BY-SA 3.0), aperturas [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0), evaluación en la nube y tablebase de [Lichess](https://lichess.org).

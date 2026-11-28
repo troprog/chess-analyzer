@@ -75,7 +75,7 @@ async function loadMonth(i){
 $('#games').addEventListener('click', e => {
   const b = e.target.closest('.card'); if (!b || b.disabled) return;
   const g = monthGames[+b.dataset.j], r = CA.normApi(g, archives.user);
-  Review.open(g.pgn, {myColor: r.color, ccAcc: g.accuracies || null, opening: ecoName(g.eco), key: g.url, onError: showPgnError});
+  Review.open(g.pgn, {myColor: r.color, ccAcc: g.accuracies || null, opening: ecoName(g.eco), key: g.url, end: g.end_time * 1000, onError: showPgnError});
 });
 
 /* ---------- PGN pegado o subido ---------- */

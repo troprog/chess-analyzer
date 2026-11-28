@@ -22,13 +22,24 @@ async function loadCached(user){
   const seen = new Map();
   for (const e of entries) for (const g of e.games) seen.set(g.key, g);
   H.games = [...seen.values()].filter(g => g.rules === 'chess' && g.end).sort((a, b) => a.end - b.end);
-  const sums = await idb.all('sums');
-  H.sums = new Map(sums.filter(Boolean).map(s => [s.key, s]));
+  await reloadSums();
   H.stats = store.get('ca.stats.' + user);
   H.loaded = true;
   if (!F.tc) F.tc = mostPlayed();
   return H.games.length;
 }
+async function reloadSums(){ const sums = await idb.all('sums'); H.sums = new Map(sums.filter(Boolean).map(s => [s.key, s])); }
+/* resúmenes analizados en la nube (GitHub Actions) */
+async function syncCloud(user){
+  if (!window.Cloud) return null;
+  const r = await Cloud.sync(user, (i, n) => setProg(i / n, `Bajando análisis de la nube: mes ${i} de ${n}`));
+  setProg(null);
+  if (!r) return null;
+  if (r.added) await reloadSums();
+  H.cloud = r;
+  return r;
+}
+const cloudTxt = () => H.cloud ? ` Análisis en la nube: ${nf.format(H.cloud.total)} partidas (prof. ${H.cloud.idx.depth}), actualizado ${fmtDate(Date.parse(H.cloud.idx.updated))}.` : '';
 function mostPlayed(){ const c = {}; for (const g of H.games) c[g.tc] = (c[g.tc] || 0) + 1; return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] || ''; }
 
 async function enrich(games){
@@ -70,7 +81,8 @@ async function refresh(user){
   }
   setProg(null);
   await loadCached(user);
-  setStatus(`${nf.format(H.games.length)} partidas en ${arch.length} meses, desde ${firstMonth()}. ${fetched ? 'Actualizado ahora.' : 'Todo al día.'}`);
+  await syncCloud(user);
+  setStatus(`${nf.format(H.games.length)} partidas en ${arch.length} meses, desde ${firstMonth()}. ${fetched ? 'Actualizado ahora.' : 'Todo al día.'}${cloudTxt()}`);
   render();
 }
 async function uploadPgn(files, user){
@@ -499,7 +511,7 @@ function bind(){
     const b = e.target.closest('[data-w]'); if (!b) return;
     const it = $('#hWorst')._items[+b.dataset.w];
     App.show('review');
-    Review.open(it.g.pgn, {myColor: it.g.color, ccAcc: null, key: it.g.key, fromHistory: true, ply: it.w.k, quiet: true});
+    Review.open(it.g.pgn, {myColor: it.g.color, ccAcc: null, key: it.g.key, end: it.g.end, ply: it.w.k, quiet: true});
     window.scrollTo({top: $('#analysis').offsetTop - 10, behavior: 'smooth'});
   });
   document.addEventListener('ca:saved', e => { const d = e.detail; H.sums.set(d.key, {key: d.key, depth: d.depth, sum: d.sum}); });
@@ -512,6 +524,8 @@ async function show(){
     const n = await loadCached(u);
     if (n) setStatus(`${nf.format(n)} partidas guardadas en este navegador, desde ${firstMonth()}. Presiona «Actualizar historial» para traer las nuevas.`);
     else setStatus('Presiona «Actualizar historial» para descargar todas tus partidas de chess.com (o sube tus PGN mensuales).');
+    render();
+    if (u && await syncCloud(u)) { if (n) setStatus(`${nf.format(n)} partidas guardadas en este navegador, desde ${firstMonth()}.${cloudTxt()}`); }
   }
   render();
 }
