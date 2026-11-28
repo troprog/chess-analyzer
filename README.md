@@ -1,12 +1,20 @@
 # Revisión de partidas
 
-Analizador de partidas de chess.com tipo *game review*, 100 % en el navegador.
+Analizador de partidas de chess.com tipo *game review*, 100 % en el navegador: https://troprog.github.io/chess-analyzer/
 
-- Trae tus partidas desde la API pública de chess.com (todo el historial, mes a mes).
+**Revisión de una partida**
 - Stockfish 17.1 (WASM) evalúa cada posición y clasifica cada jugada: brillante, gran jugada, mejor, excelente, buena, teoría, imprecisión, error, oportunidad perdida, error grave.
-- Gráfico de evaluación por partida, barra de evaluación, mejor jugada sugerida y precisión por jugador.
-- También acepta PGN pegado o un archivo .pgn con muchas partidas.
+- Curva de evaluación, barra de evaluación, mejor jugada con flecha, precisión por jugador y relato automático (momentos clave, fases, reloj, consejo).
+- Explorador: toca o arrastra piezas para probar otras jugadas; el motor califica tu alternativa y muestra en una tabla las 4 mejores líneas de cada posición. Suma la evaluación en la nube y la tablebase de Lichess cuando están disponibles.
+- Descarga de las jugadas en CSV o Excel.
 
-Sitio estático: no necesita servidor ni claves. Se publica con GitHub Pages (Settings → Pages → Deploy from a branch → `main` / root). El motor Stockfish se carga desde jsDelivr (`stockfish@17.1.0`); si existe una carpeta `engine/` con `sf.js` y `sf.wasm`, usa esos archivos primero.
+**Historial**
+- Descarga todo tu historial de la API pública de chess.com (o importa PGN) y lo guarda en el navegador.
+- Filtros por ritmo, color y período; agrupación por año, mes o semana.
+- Rating, resultados, rendimiento, precisión (chess.com y Stockfish), aperturas (tabla y gráficos), cómo ganas y pierdes, rival, día y hora.
+- Análisis masivo con Stockfish: reparto de jugadas, precisión por fase, tipos de error, efecto del reloj y tus errores más caros para repasar.
+- Exporta a Excel (3 hojas) y CSV.
 
-Créditos: [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2), piezas cburnett (CC BY-SA 3.0), aperturas [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0).
+Sitio estático sin servidor ni claves. El motor va en `sf.js` + `sf-wasm-1..3.bin` (se reensambla en el navegador), con unpkg como respaldo.
+
+Créditos: [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2), piezas cburnett (CC BY-SA 3.0), aperturas [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0), evaluación en la nube y tablebase de [Lichess](https://lichess.org).
