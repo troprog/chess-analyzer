@@ -148,18 +148,22 @@ class Engine {
     }), tag, prio);
   }
 }
-const engines = {};
-async function getEngine(name, hashMb){
+const engines = {}, starting = {};
+function getEngine(name, hashMb){
   const e = engines[name];
-  if (e && !e.dead) { await e.ready; return e; }
-  while (srcIdx < SOURCES.length) {
-    let url = null;
-    try { url = await SOURCES[srcIdx](); } catch(err){ srcIdx++; continue; }
-    const eng = new Engine(url, hashMb);
-    engines[name] = eng;
-    try { await eng.ready; return eng; } catch(err){ srcIdx++; }
-  }
-  throw new Error('No se pudo iniciar el motor en este navegador');
+  if (e && !e.dead) return e.ready.then(() => e);
+  if (starting[name]) return starting[name];
+  return starting[name] = (async () => {
+    try {
+      for (let i = srcIdx; i < SOURCES.length; i++) {
+        let url = null;
+        try { url = await SOURCES[i](); } catch(err){ continue; }
+        const eng = new Engine(url, hashMb);
+        try { await eng.ready; engines[name] = eng; srcIdx = i; return eng; } catch(err){}
+      }
+      throw new Error('No se pudo iniciar el motor en este navegador');
+    } finally { delete starting[name]; }
+  })();
 }
 
 /* ---------- libro de aperturas ---------- */
