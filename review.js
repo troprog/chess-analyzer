@@ -5,7 +5,7 @@ const {Chess, $, esc, store, CLS, ORDER, ERR, CATS, PHASES, fig, winPct, pov, fm
 let G = null, ply = 0, flipped = false, runId = 0;
 let V = null;                    // variante: {base, moves:[{san, uci, from, to, fen, color}], idx, judge}
 let sel = null, dragFrom = null; // casilla elegida para mover
-const live = {on: store.get('ca.live') !== false, id: 0, fen: null, res: null, cloud: null, tb: null};
+const live = {on: store.get('ca.live') !== false, idle: false, id: 0, fen: null, res: null, cloud: null, tb: null};
 const LIVE_DEPTH = 18, LIVE_LINES = 4;
 const depthSel = $('#depth');
 depthSel.value = store.get('ca.depth') || '15';
@@ -19,6 +19,7 @@ async function open(pgn, meta){
   g.meta.acceptAny = true;
   G = g; ply = 0; V = null; sel = null;
   flipped = !!(meta && meta.myColor === 'b');
+  live.idle = !!(meta && meta.idle);   // partida de ejemplo al abrir: el motor en vivo espera a que la recorras
   $('#analysis').hidden = false;
   renderHead(); renderAll(); $('#story').innerHTML = ''; scheduleLive();
   if (!(meta && meta.quiet)) $('#analysis').scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -30,11 +31,11 @@ async function open(pgn, meta){
 async function run(){
   const g = G, id = ++runId, depth = +depthSel.value;
   g.evals = []; g.cls = []; g.acc = []; g.loss = [];
-  try { (await CA.getEngine('review')).cancel('g'); } catch(e){}
+  const busy = CA.peekEngine('review'); if (busy) busy.cancel('g');
   let saved = await CA.loadAnalysis(g.key);
   const ok = s => s && s.evals && s.evals.length === g.fens.length && (s.depth >= depth || g.meta.acceptAny);
   if (!ok(saved) && window.Cloud) {
-    const u = (store.get('ca.user') || '').toLowerCase();
+    const u = (g.meta.cloudUser || store.get('ca.user') || '').toLowerCase();
     const c = u ? await Cloud.evals(u, g.key, Cloud.monthsOf(g.H, g.meta.end)) : null;
     if (c && (!saved || c.depth >= (saved.depth || 0))) saved = c;
   }
@@ -279,7 +280,7 @@ function playLine(lineIdx, upto){
   for (const m of seq) if (!playMove(m.from, m.to)) break;
 }
 function exitVariation(){ if (!V) return; const b = V.base; V = null; sel = null; ply = b; refresh(); }
-function refresh(){ renderBoard(); renderInfo(); renderGraph(); renderVbar(); scheduleLive(); }
+function refresh(){ live.idle = false; renderBoard(); renderInfo(); renderGraph(); renderVbar(); scheduleLive(); }
 function go(k){ if (!G) return; V = null; sel = null; ply = Math.max(0, Math.min(G.fens.length - 1, k)); refresh(); }
 
 /* ---------- motor en vivo + Lichess (nube y tablebase) ---------- */
@@ -291,7 +292,7 @@ async function runLive(){
   const fen = curFen(), id = ++live.id;
   live.fen = fen; live.res = null; live.cloud = cloudCache.get(fen) || null; live.tb = tbCache.get(fen) || null;
   renderLive();
-  if (!live.on) return;
+  if (!live.on || live.idle) return;
   const ch = new Chess(fen);
   if (ch.isGameOver()) { renderLive(); return; }
   let eng; try { eng = await CA.getEngine('review'); } catch(e){ return; }
@@ -332,8 +333,9 @@ async function tablebase(fen, id){
 function renderLive(){
   const el = $('#live'); if (!G) return;
   const fen = curFen(), turn = fen.split(' ')[1] === 'w' ? 'blancas' : 'negras';
-  let h = `<div class="lh"><label class="sw"><input type="checkbox" id="liveOn" ${live.on ? 'checked' : ''}><span>Motor en vivo</span></label><span class="ld">${live.on && live.res ? 'prof. ' + live.res.depth : live.on ? 'pensando…' : 'apagado'} · juegan ${turn}</span></div>`;
-  if (live.on) {
+  let h = `<div class="lh"><label class="sw"><input type="checkbox" id="liveOn" ${live.on ? 'checked' : ''}><span>Motor en vivo</span></label><span class="ld">${live.on && live.res ? 'prof. ' + live.res.depth : live.on && live.idle ? 'en espera' : live.on ? 'pensando…' : 'apagado'} · juegan ${turn}</span></div>`;
+  if (live.on && live.idle) h += '<p class="note">Se enciende cuando avanzas por la partida o mueves una pieza.</p>';
+  else if (live.on) {
     const ch = new Chess(fen);
     if (ch.isCheckmate()) h += '<p class="note">Jaque mate.</p>';
     else if (ch.isGameOver()) h += '<p class="note">Fin de la partida.</p>';
@@ -463,7 +465,7 @@ $('#vbar').addEventListener('click', e => {
   const b = e.target.closest('[data-v]'); if (b && V) { V.idx = +b.dataset.v; sel = null; refresh(); }
 });
 $('#live').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b) playLine(+b.dataset.l, +b.dataset.j); });
-$('#live').addEventListener('change', e => { if (e.target.id === 'liveOn') { live.on = e.target.checked; store.set('ca.live', live.on); if (!live.on) CA.getEngine('review').then(x => x.cancel('x')).catch(() => {}); scheduleLive(); renderBoard(); } });
+$('#live').addEventListener('change', e => { if (e.target.id === 'liveOn') { live.on = e.target.checked; live.idle = false; store.set('ca.live', live.on); if (!live.on) { const x = CA.peekEngine('review'); if (x) x.cancel('x'); } scheduleLive(); renderBoard(); } });
 document.addEventListener('keydown', e => {
   if (!G || $('#view-review').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   if (e.key === 'Escape' && V) { exitVariation(); return; }

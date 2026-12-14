@@ -158,6 +158,8 @@ class Engine {
   }
 }
 const engines = {}, starting = {};
+/* el motor ya iniciado, sin descargarlo si aún no existe (para cancelar trabajos) */
+const peekEngine = name => { const e = engines[name]; return e && !e.dead ? e : null; };
 function getEngine(name, hashMb){
   const e = engines[name];
   if (e && !e.dead) return e.ready.then(() => e);
@@ -454,7 +456,7 @@ function normPgn(pgn, user){
 const splitPgn = t => t.replace(/\r/g, '').split(/\n\s*\n(?=\[Event )/).map(s => s.trim()).filter(s => /\d\./.test(s));
 
 return { Chess, $, esc, store, hash, idb, CLS, ORDER, ERR, CATS, PHASES, VAL, fig, winPct, pov, moveAcc, accOf, fmtEval, mateFor,
-  getEngine, getBook, openingOf, sansFromPgn, tagOf, keyOfPgn, buildGame, markBook, sacrifice, hanging, phaseOf, refine, classify, judge,
+  getEngine, peekEngine, getBook, openingOf, sansFromPgn, tagOf, keyOfPgn, buildGame, markBook, sacrifice, hanging, phaseOf, refine, classify, judge,
   categorize, bestSan, accuracy, summarize, analyzeGame, saveAnalysis, loadAnalysis, applyEvals,
   API, getJSON, TC, DRAWS, HOW, classOfTC, ecoName, monthName, normApi, normPgn, splitPgn };
 })();

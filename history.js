@@ -30,10 +30,10 @@ async function loadCached(user){
 }
 async function reloadSums(){ const sums = await idb.all('sums'); H.sums = new Map(sums.filter(Boolean).map(s => [s.key, s])); }
 /* resúmenes analizados en la nube (GitHub Actions) */
-async function syncCloud(user){
+async function syncCloud(user, quiet){
   if (!window.Cloud) return null;
-  const r = await Cloud.sync(user, (i, n) => setProg(i / n, `Bajando análisis de la nube: mes ${i} de ${n}`));
-  setProg(null);
+  const r = await Cloud.sync(user, quiet ? null : (i, n) => setProg(i / n, `Bajando análisis de la nube: mes ${i} de ${n}`));
+  if (!quiet) setProg(null);
   if (!r) return null;
   if (r.added) await reloadSums();
   H.cloud = r;
@@ -64,6 +64,7 @@ async function refresh(user){
     return;
   }
   try { const st = await CA.getJSON(CA.API + encodeURIComponent(user) + '/stats'); store.set('ca.stats.' + user, st); } catch(e){}
+  if (window.Cloud) await Cloud.lists(user, (i, n) => setProg(i / n, `Bajando tu historial guardado en la nube: mes ${i} de ${n}`));
   const cached = new Map((await idb.all('months')).filter(e => e && e.user === user).map(e => [e.url, e]));
   let fetched = 0;
   for (let i = 0; i < arch.length; i++) {
@@ -517,15 +518,31 @@ function bind(){
   document.addEventListener('ca:saved', e => { const d = e.detail; H.sums.set(d.key, {key: d.key, depth: d.depth, sum: d.sum}); });
 }
 
+/* trae de la nube (rama datos) las partidas y sus análisis, en paralelo, sin esperar a chess.com */
+async function fromCloud(u){
+  if (!window.Cloud) return;
+  const [l, s] = await Promise.all([
+    Cloud.lists(u, (i, n) => setProg(i / n, `Bajando tu historial: mes ${i} de ${n}`)),
+    syncCloud(u, true)
+  ]);
+  setProg(null);
+  if (H.user !== u) return;                       // cambió de usuario mientras tanto
+  if (l && l.added) await loadCached(u);
+  if (H.games.length) setStatus(`${nf.format(H.games.length)} partidas desde ${firstMonth()}.${cloudTxt()} Presiona «Actualizar historial» para traer las de hoy.`);
+  else setStatus('Presiona «Actualizar historial» para descargar todas tus partidas de chess.com (o sube tus PGN mensuales).');
+  if (l && l.added && !H.stats)                   // ratings actuales: una sola consulta, sin bloquear
+    CA.getJSON(CA.API + encodeURIComponent(u) + '/stats').then(st => { store.set('ca.stats.' + u, st); if (H.user === u) { H.stats = st; render(); } }).catch(() => {});
+}
+
 async function show(){
   const u = (store.get('ca.user') || $('#user').value || '').toLowerCase();
   $('#hUser').value = u;
   if (!H.loaded || H.user !== u) {
     const n = await loadCached(u);
     if (n) setStatus(`${nf.format(n)} partidas guardadas en este navegador, desde ${firstMonth()}. Presiona «Actualizar historial» para traer las nuevas.`);
-    else setStatus('Presiona «Actualizar historial» para descargar todas tus partidas de chess.com (o sube tus PGN mensuales).');
+    else setStatus(u ? 'Buscando tu historial en la nube…' : 'Presiona «Actualizar historial» para descargar todas tus partidas de chess.com (o sube tus PGN mensuales).');
     render();
-    if (u && await syncCloud(u)) { if (n) setStatus(`${nf.format(n)} partidas guardadas en este navegador, desde ${firstMonth()}.${cloudTxt()}`); }
+    if (u) await fromCloud(u);
   }
   render();
 }

@@ -124,6 +124,7 @@ const MY_GAME = `[Event "Sallaranda vs troplayer"]
 [BlackElo "1270"]
 [TimeControl "300"]
 [Termination "*"]
+[Link "https://www.chess.com/game/live/188248334656"]
 
 1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Bc4 Nf6 5. e5 d5 6. exf6 dxc4 7. O-O Qxf6 8.
 Re1+ Be7 9. Bg5 Qd6 10. Nxd4 Be6 11. Bxe7 Qxd4 12. Qxd4 Nxd4 13. Bh4 Nxc2 14.
@@ -135,7 +136,8 @@ const savedUser = store.get('ca.user');
 $('#user').value = savedUser || 'troplayer';
 if (!savedUser) store.set('ca.user', 'troplayer');
 History.bind();
-Review.open(MY_GAME, {quiet: true, myColor: 'b'});
+/* la partida de ejemplo usa el análisis ya hecho en la nube, así que no descarga el motor al abrir el sitio */
+Review.open(MY_GAME, {quiet: true, idle: true, myColor: 'b', cloudUser: 'troplayer'});
 show(location.hash === '#historial' ? 'history' : 'review');
 window.__app = { get G(){ return Review.G; }, go: k => Review.go(k), Review, History };
 return {show};
