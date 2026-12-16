@@ -547,5 +547,5 @@ async function show(){
   render();
 }
 
-return {bind, show, render, get H(){ return H; }, get F(){ return F; }, filtered, tally};
+return {bind, show, render, get H(){ return H; }, get F(){ return F; }, filtered, tally, charts: {lineChart, barChart, hbars, fmtDate, timeTicks}};
 })();
