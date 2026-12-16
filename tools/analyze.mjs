@@ -3,11 +3,13 @@
 //   node tools/analyze.mjs plan          → baja los meses pendientes de chess.com y los reparte en lotes
 //   node tools/analyze.mjs analyze <n>   → analiza el lote n con varios motores en paralelo
 //   node tools/analyze.mjs merge         → junta los lotes en data/<usuario>/ y reescribe index.json
+// También publica la lista de partidas de cada mes (games-AAAA-MM.json) para que el Historial cargue sin esperar a chess.com.
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import os from 'node:os';
 import {spawn} from 'node:child_process';
+import crypto from 'node:crypto';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const USER = (process.env.CC_USER || 'troplayer').toLowerCase();
@@ -26,6 +28,7 @@ const round = (k, v) => typeof v === 'number' && !Number.isInteger(v) ? Math.rou
 const writeJSON = (f, v) => { fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, JSON.stringify(v, round)); };
 const monthOfUrl = u => u.split('/').slice(-2).join('-');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hashOf = f => { try { return crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex').slice(0, 12); } catch(e){ return null; } };
 
 /* ---------- lógica del sitio ---------- */
 const ctx = vm.createContext({window: {}, console, setTimeout, clearTimeout, URL, TextEncoder, performance,
@@ -114,16 +117,32 @@ async function analyzeOne(eng, rec){
   return {sum, ev: JSON.parse(JSON.stringify(ev)), plies: N - 1};
 }
 
+/* partidas del mes como las guarda el Historial del sitio (mismo formato que normApi + enrich en history.js) */
+function gameList(apiGames){
+  return apiGames.map(x => {
+    const g = CA.normApi(x, USER);
+    const sans = CA.sansFromPgn(g.pgn || '');
+    g.moves = Math.ceil(sans.length / 2);
+    g.open = CA.openingOf(BOOK, sans);
+    return g;
+  });
+}
+
 /* ---------- plan ---------- */
 async function plan(){
   const index = readJSON(path.join(DATA, 'index.json'), {months: []});
   const done = new Map(index.months.map(m => [m.month, m]));
   const arch = (await getJSON(API + USER + '/games/archives')).archives || [];
   const todo = [];
+  let lists = 0;
   for (const url of arch) {
     const month = monthOfUrl(url), m = done.get(month);
-    if (m && m.complete && m.depth >= DEPTH) continue;
+    const listed = fs.existsSync(path.join(DATA, `games-${month}.json`));
+    if (m && m.complete && m.depth >= DEPTH && listed) continue;
     const d = await getJSON(url);
+    const listFile = path.join(WORK, 'raw', `games-${month}.json`);
+    writeJSON(listFile, {month, games: gameList(d.games || [])});
+    if (hashOf(listFile) !== hashOf(path.join(DATA, `games-${month}.json`))) lists++;
     const games = (d.games || []).filter(x => x.rules === 'chess' && x.pgn).map(x => ({key: x.url, pgn: x.pgn}));
     const prev = readJSON(path.join(DATA, `sums-${month}.json`), null);
     const have = prev && prev.depth >= DEPTH ? new Set(Object.keys(prev.games)) : new Set();
@@ -141,9 +160,9 @@ async function plan(){
   const meta = {chunks: chunks.map(c => c.months), touched: todo.map(t => t.month)};
   writeJSON(path.join(WORK, 'raw', '_plan.json'), meta);
   const out = process.env.GITHUB_OUTPUT;
-  const any = work.length > 0 || todo.some(t => !done.has(t.month));
+  const any = work.length > 0 || todo.some(t => !done.has(t.month)) || lists > 0;
   if (out) fs.appendFileSync(out, `any=${any}\nchunks=${JSON.stringify(chunks.map((_, i) => String(i)))}\n`);
-  log('meses por revisar:', todo.length, '· lotes:', nChunks, '· partidas pendientes:', work.reduce((s, t) => s + t.pending, 0));
+  log('meses por revisar:', todo.length, '· lotes:', nChunks, '· partidas pendientes:', work.reduce((s, t) => s + t.pending, 0), '· listas de partidas nuevas:', lists);
 }
 
 /* ---------- analyze ---------- */
@@ -183,6 +202,8 @@ function merge(){
   const outDir = path.join(WORK, 'out');
   fs.mkdirSync(DATA, {recursive: true});
   if (fs.existsSync(outDir)) for (const f of fs.readdirSync(outDir)) fs.copyFileSync(path.join(outDir, f), path.join(DATA, f));
+  const rawDir = path.join(WORK, 'raw');         // listas de partidas del mes
+  if (fs.existsSync(rawDir)) for (const f of fs.readdirSync(rawDir).filter(f => /^games-\d{4}-\d{2}\.json$/.test(f))) fs.copyFileSync(path.join(rawDir, f), path.join(DATA, f));
   const meta = readJSON(path.join(WORK, 'raw', '_plan.json'), {touched: []});
   for (const month of meta.touched) {          // meses sin partidas de ajedrez estándar
     if (!fs.existsSync(path.join(DATA, `sums-${month}.json`))) { writeJSON(path.join(DATA, `sums-${month}.json`), {month, depth: DEPTH, games: {}}); writeJSON(path.join(DATA, `ev-${month}.json`), {month, depth: DEPTH, games: {}}); }
@@ -198,7 +219,8 @@ function merge(){
     const analyzed = Object.keys(s.games).length;
     const ended = raw ? raw.ended : !!old.ended;
     const changed = !old.month || old.analyzed !== analyzed || old.depth !== s.depth || old.games !== games;
-    byMonth.set(month, {month, games, analyzed, depth: s.depth, ended, complete: ended && analyzed >= games, updated: changed ? now : old.updated});
+    const list = hashOf(path.join(DATA, `games-${month}.json`));
+    byMonth.set(month, {month, games, analyzed, depth: s.depth, ended, complete: ended && analyzed >= games, updated: changed ? now : old.updated, ...(list ? {list} : {})});
   }
   const months = [...byMonth.values()].sort((a, b) => a.month < b.month ? -1 : 1);
   writeJSON(path.join(DATA, 'index.json'), {user: USER, engine: 'Stockfish (nativo, Ubuntu)', depth: DEPTH, updated: now, months});
