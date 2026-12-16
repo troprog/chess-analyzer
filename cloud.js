@@ -58,8 +58,9 @@ async function lists(u, onStep){
 /* evaluaciones de una partida: busca en los meses indicados */
 async function evals(u, key, months){
   for (const m of months) {
-    if (!evCache.has(m)) evCache.set(m, fetch(base(u) + `ev-${m}.json`).then(r => r.ok ? r.json() : null).catch(() => null));
-    const d = await evCache.get(m);
+    const ck = u + '/' + m;                        // un archivo por jugador y mes
+    if (!evCache.has(ck)) evCache.set(ck, fetch(base(u) + `ev-${m}.json`).then(r => r.ok ? r.json() : null).catch(() => null));
+    const d = await evCache.get(ck);
     if (d && d.games && d.games[key]) return {depth: d.depth, evals: d.games[key], cloud: 1};
   }
   return null;

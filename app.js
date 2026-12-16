@@ -3,15 +3,17 @@ window.App = (() => {
 const {$, esc, store, TC, HOW, DRAWS, ecoName, monthName} = CA;
 
 /* ---------- vistas ---------- */
+const HASH = {review: '#revision', history: '#historial', rivals: '#rivales'};
+const viewOfHash = h => Object.keys(HASH).find(v => HASH[v] === h) || 'review';
 function show(view){
-  for (const v of ['review', 'history']) $('#view-' + v).hidden = v !== view;
+  for (const v of Object.keys(HASH)) $('#view-' + v).hidden = v !== view;
   document.querySelectorAll('.vtab').forEach(b => b.setAttribute('aria-selected', b.dataset.view === view));
-  const h = view === 'history' ? '#historial' : '#revision';
-  if (location.hash !== h) history.replaceState(null, '', h);
+  if (location.hash !== HASH[view]) history.replaceState(null, '', HASH[view]);
   if (view === 'history') History.show();
+  if (view === 'rivals') Rivals.show();
 }
 document.querySelectorAll('.vtab').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
-window.addEventListener('hashchange', () => show(location.hash === '#historial' ? 'history' : 'review'));
+window.addEventListener('hashchange', () => show(viewOfHash(location.hash)));
 
 /* ---------- pestañas de la fuente ---------- */
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
@@ -136,9 +138,10 @@ const savedUser = store.get('ca.user');
 $('#user').value = savedUser || 'troplayer';
 if (!savedUser) store.set('ca.user', 'troplayer');
 History.bind();
+Rivals.bind();
 /* la partida de ejemplo usa el análisis ya hecho en la nube, así que no descarga el motor al abrir el sitio */
 Review.open(MY_GAME, {quiet: true, idle: true, myColor: 'b', cloudUser: 'troplayer'});
-show(location.hash === '#historial' ? 'history' : 'review');
-window.__app = { get G(){ return Review.G; }, go: k => Review.go(k), Review, History };
+show(viewOfHash(location.hash));
+window.__app = { get G(){ return Review.G; }, go: k => Review.go(k), Review, History, Rivals };
 return {show};
 })();

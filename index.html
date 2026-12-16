@@ -12,7 +12,7 @@
    IDEA: la planilla de anotación de un torneo junto al tablero de análisis del club, más la libreta de estadísticas del jugador.
    PICTURE: tablero con flechas y tabla de 4 líneas; en el historial, la curva de rating y los resultados por período.
    COLOUR and TYPE: pizarra azul-gris del tablero, tinta casi negra; colores de clasificación y de series como única señal; Manrope + Inter.
-   LAYOUT: pestañas Revisión / Historial; tablero a la izquierda y análisis a la derecha; historial en tarjetas que se apilan en móvil. */
+   LAYOUT: pestañas Revisión / Historial / Rivales; tablero a la izquierda y análisis a la derecha; historial en tarjetas que se apilan en móvil. */
 :root{color-scheme:light dark;
  --bg:light-dark(#f2f3f0,#0f1318);--panel:light-dark(#ffffff,#171c23);--ink:light-dark(#151a20,#e7e9ec);
  --muted:light-dark(#5c6570,#9ba4ae);--line:light-dark(#d8dbd5,#29313b);--accent:light-dark(#2459c9,#7ea6ff);
@@ -171,6 +171,22 @@ textarea{width:100%;min-height:140px;resize:vertical}
 .hv{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .stackbar{display:flex;height:16px;border-radius:5px;overflow:hidden;margin-bottom:12px;gap:2px;background:var(--panel)}
 .stackbar i{display:block;height:100%}
+/* rivales */
+.vsr{font-weight:800;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.chips .tab{min-height:36px;margin:0}
+.chips .tab[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rprof{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.pcard{border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:12px;padding:12px 14px;background:var(--bg)}
+.pcard .ph{display:flex;gap:12px;align-items:center;margin-bottom:8px}
+.pcard .ph b{font:800 17px Manrope,Inter,sans-serif}.pcard .ph small{display:block;color:var(--muted);font-size:13px}.pcard a{color:var(--accent)}
+.pcard img,.pav{width:52px;height:52px;border-radius:10px;object-fit:cover;background:var(--soft);flex:none;display:grid;place-items:center;font:800 22px Manrope,Inter,sans-serif}
+.pcard .tbl th:first-child,.pcard .tbl td:first-child{min-width:5em}
+#rCompare td:first-child{min-width:12em}
+#rCompare td.best{color:#3d8a2c;font-weight:800}
+#rCompare th i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+#rH2H .kpis{margin-bottom:12px}
+#rSave code{font-size:13px;background:var(--soft);padding:1px 6px;border-radius:6px;word-break:break-all}
 footer{color:var(--muted);font-size:13px}footer a{color:inherit}
 [hidden]{display:none!important}
 @media(max-width:600px){.nav,.side{margin-left:0}.player{padding-left:0}.moves{max-height:none}.sum .hd{max-width:84px}.hr{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 3.8em;font-size:13px}.lines td.lm{font-size:13px}}
@@ -184,6 +200,7 @@ footer{color:var(--muted);font-size:13px}footer a{color:inherit}
  <nav class="vtabs" role="tablist">
   <button class="vtab" role="tab" data-view="review" aria-selected="true">Revisión</button>
   <button class="vtab" role="tab" data-view="history" aria-selected="false">Historial</button>
+  <button class="vtab" role="tab" data-view="rivals" aria-selected="false">Rivales</button>
  </nav>
 </div></header>
 
@@ -321,6 +338,37 @@ footer{color:var(--muted);font-size:13px}footer a{color:inherit}
 </div></section>
 </div>
 
+<div id="view-rivals" hidden>
+<section class="band"><div class="wrap hgrid">
+ <div class="panel">
+  <form class="row" id="rForm">
+   <input type="text" id="rMe" placeholder="Tu usuario de chess.com" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Tu usuario de chess.com">
+   <span class="vsr">vs</span>
+   <input type="text" id="rOpp" placeholder="Usuario del rival" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Usuario del rival">
+   <button class="btn pri" type="submit">Comparar</button>
+  </form>
+  <div class="chips" id="rChips"></div>
+  <p class="note" id="rStatus"></p>
+  <div class="prog" id="rProg"><div class="bar"><i id="rProgBar"></i></div><small id="rProgTxt"></small></div>
+  <div class="row filters">
+   <select id="rTc" aria-label="Ritmo"></select>
+   <select id="rRange" aria-label="Período"><option value="all">Todo el historial</option><option value="12m">Últimos 12 meses</option><option value="3m">Últimos 3 meses</option><option value="1m">Último mes</option></select>
+  </div>
+ </div>
+ <div id="rBody" class="hgrid" hidden>
+  <div class="panel"><h2>Perfiles</h2><div class="rprof" id="rProfiles"></div></div>
+  <div class="panel"><h2>Cara a cara</h2><p class="note" style="margin:0 0 10px">Todas las partidas entre <span class="rname-me"></span> y <span class="rname-op"></span>, en cualquier ritmo y fecha. Toca una para revisarla.</p><div id="rH2H"></div><div class="list" id="rH2HList"></div></div>
+  <div class="panel"><h2>Comparación</h2><p class="note" id="rCompareHead" style="margin:0 0 10px"></p><div class="scroll"><table class="tbl" id="rCompare"></table></div></div>
+  <div class="panel"><h2>Rating</h2><p class="note" id="rRatingHead" style="margin:0 0 8px"></p><div class="legend" id="lgRRating"></div><div class="fig chart" id="chRRating"><svg></svg></div></div>
+  <div class="cards2">
+   <div class="panel"><h2>Aperturas de <span class="rname-me"></span></h2><div id="rOpenMe"></div></div>
+   <div class="panel"><h2>Aperturas de <span class="rname-op"></span></h2><div id="rOpenOp"></div></div>
+  </div>
+  <div class="panel" id="rSave" hidden><h2>Guardar a <span class="rname-op"></span> en el sitio</h2><div id="rSaveBody"></div></div>
+ </div>
+</div></section>
+</div>
+
 <footer class="band"><div class="wrap">
  Motor <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 17.1</a> (GPL-3) · <a href="https://github.com/jhlywa/chess.js">chess.js</a> (BSD-2) · piezas cburnett (CC BY-SA 3.0) · aperturas <a href="https://github.com/lichess-org/chess-openings">lichess-org/chess-openings</a> (CC0) · evaluación en la nube y tablebase de <a href="https://lichess.org">Lichess</a> · datos de la API pública de chess.com.
  Precisión y clasificación con el modelo de probabilidad de victoria; es una aproximación propia, no el cálculo exacto de chess.com.
@@ -329,10 +377,11 @@ footer{color:var(--muted);font-size:13px}footer a{color:inherit}
 <script src="pieces.js?v=4"></script>
 <script src="chess-lib.js?v=4"></script>
 <script src="core.js?v=4"></script>
-<script src="cloud.js?v=4"></script>
+<script src="cloud.js?v=5"></script>
 <script src="export.js?v=4"></script>
 <script src="review.js?v=4"></script>
-<script src="history.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="history.js?v=5"></script>
+<script src="rivals.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

@@ -1,10 +1,14 @@
 # Analiza con Stockfish las partidas nuevas de chess.com y publica los resultados en el sitio.
-# Corre todas las noches y también a mano desde la pestaña Actions ("Run workflow").
+# Corre todas las noches, a mano desde la pestaña Actions ("Run workflow") y cada vez que cambia jugadores.json.
+# Los jugadores (tú y tus rivales) salen de jugadores.json; cada uno queda en data/<usuario>/ de la rama datos.
 name: Analizar partidas
 
 on:
   schedule:
     - cron: '17 7 * * *'        # 04:17 en Chile (07:17 UTC)
+  push:
+    branches: [main]
+    paths: [jugadores.json]
   workflow_dispatch:
     inputs:
       depth:
@@ -21,7 +25,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CC_USER: troplayer
   DEPTH: ${{ inputs.depth || '14' }}
 
 jobs:
