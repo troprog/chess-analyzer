@@ -1,0 +1,59 @@
+# Guarda un rival nuevo cuando el dueño del repositorio abre un issue "Guardar rival: <usuario>"
+# (el botón "Guardar rival" de la pestaña Rivales lo deja escrito): lo agrega a jugadores.json,
+# lanza el análisis y cierra el issue con la respuesta. Los issues de otras personas se ignoran.
+name: Guardar rival
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: guardar-rival
+  cancel-in-progress: false
+
+jobs:
+  guardar:
+    if: github.event.issue.user.login == github.repository_owner && startsWith(github.event.issue.title, 'Guardar rival:')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: add
+        name: Agregar a jugadores.json
+        env:
+          TITLE: ${{ github.event.issue.title }}
+        run: node tools/guardar-rival.mjs
+      - name: Subir jugadores.json
+        if: steps.add.outputs.changed == 'true'
+        env:
+          RIVAL: ${{ steps.add.outputs.user }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add jugadores.json
+          git commit -m "Guardar rival $RIVAL"
+          git push origin HEAD:main
+      # Un push hecho por el workflow no dispara otros workflows, así que el análisis se lanza a mano.
+      - name: Lanzar el análisis
+        if: steps.add.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run analizar.yml --ref main -R "$GITHUB_REPOSITORY"
+      - name: Responder y cerrar el issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          MSG: ${{ steps.add.outputs.msg || 'No pude guardar al rival; revisa el registro de la ejecución en Actions.' }}
+        run: |
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" --body "$MSG"
+          gh issue close "$ISSUE" -R "$GITHUB_REPOSITORY"

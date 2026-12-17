@@ -316,14 +316,31 @@ function renderOpenings(A, B){
 }
 
 /* cómo guardar al rival en el sitio */
+async function config(){
+  try { const r = await fetch('jugadores.json', {cache: 'no-store'}); return r.ok ? await r.json() : null; } catch { return null; }
+}
 async function renderSave(){
-  const reg = await registry(), op = R.opp.user, row = savedRow(reg, op), el = $('#rSave');
-  const rivals = reg && Array.isArray(reg.players) ? reg.players.filter(p => p.rol === 'rival' && p.activo).map(p => p.user) : [];
+  const [reg, cfg] = await Promise.all([registry(), config()]);
+  const op = R.opp.user, row = savedRow(reg, op), el = $('#rSave');
   if (row && row.activo) { el.hidden = true; return; }
   el.hidden = false;
-  const list = JSON.stringify([...rivals, op]);
-  $('#rSaveBody').innerHTML = `<p class="note" style="margin-top:0"><b>${esc(op)}</b> no está guardado en el sitio, así que sus partidas se bajan de chess.com en cada navegador y sus análisis con Stockfish no están hechos.</p>
-    <p class="note">Para guardarlo, agrégalo a la lista de rivales en <a href="https://github.com/${esc(repo())}/edit/main/jugadores.json" target="_blank" rel="noopener">jugadores.json</a>, dejándola así: <code>"rivales": ${esc(list)}</code>. Al guardar el cambio, el análisis en la nube parte solo: guarda todas sus partidas y analiza con Stockfish las de los últimos meses (24 por defecto). Después se actualiza cada noche.</p>`;
+  const listed = cfg && Array.isArray(cfg.rivales) ? cfg.rivales.map(r => String(typeof r === 'string' ? r : r && r.usuario || '').toLowerCase()) : [];
+  const max = cfg && +cfg.max_rivales > 0 ? +cfg.max_rivales : 10;
+  const intro = `<p class="note" style="margin-top:0"><b>${esc(op)}</b> no está guardado en el sitio, así que sus partidas se bajan de chess.com en cada navegador y sus análisis con Stockfish no están hechos.</p>`;
+  const manual = `<a href="https://github.com/${esc(repo())}/edit/main/jugadores.json" target="_blank" rel="noopener">jugadores.json</a>`;
+  if (listed.includes(op)) {
+    $('#rSaveBody').innerHTML = `<p class="note" style="margin-top:0"><b>${esc(op)}</b> ya está en la lista de rivales. El análisis en la nube lo está guardando o lo guardará esta noche; cuando termine, su tarjeta dirá «Guardado en el sitio».</p>`;
+    return;
+  }
+  if (listed.length >= max) {
+    $('#rSaveBody').innerHTML = intro + `<p class="note">La lista de rivales está llena (${max}). Para guardarlo, quita a otro rival o sube <code>max_rivales</code> en ${manual}.</p>`;
+    return;
+  }
+  const issue = `https://github.com/${repo()}/issues/new?title=${enc('Guardar rival: ' + op)}&body=${enc('Pedido desde la pestaña Rivales. Al enviarlo, GitHub agrega a ' + op + ' a jugadores.json y lanza el análisis.')}`;
+  $('#rSaveBody').innerHTML = intro +
+    `<p><a class="btn pri" href="${esc(issue)}" target="_blank" rel="noopener">Guardar rival</a></p>
+    <p class="note">Se abre GitHub con el pedido ya escrito: solo toca <b>Submit new issue</b>. GitHub lo agrega a jugadores.json y lanza el análisis, que guarda todas sus partidas y analiza con Stockfish las de los últimos meses (24 por defecto). Solo se aceptan pedidos de tu cuenta de GitHub.</p>
+    <p class="note">También puedes agregarlo a mano en ${manual}.</p>`;
 }
 
 /* ---------- accesos rápidos ---------- */
