@@ -25,6 +25,7 @@ Analizador de partidas de chess.com tipo *game review*, 100 % en el navegador: h
 - `rivales`: lista de usuarios (por ejemplo `["rival1", "rival2"]`, o `{"usuario": "rival1", "meses": 12}` para cambiar su ventana). Se guardan todas sus partidas y Stockfish analiza solo los últimos `meses_rivales` meses (24 por defecto; 0 = todo).
 - `max_rivales`: tope de rivales que se procesan (10 por defecto), para no llenar las horas de Actions ni el tamaño del sitio.
 - Al cambiar el archivo en `main`, el análisis en la nube corre solo; después sigue cada noche.
+- Botón «Guardar rival» (pestaña Rivales, cuando el rival no está guardado): abre un issue en GitHub titulado `Guardar rival: usuario`. Al enviarlo, `.github/workflows/guardar-rival.yml` (con `tools/guardar-rival.mjs`) revisa que el usuario exista en chess.com y que quede cupo, lo agrega a `rivales`, lanza el análisis y cierra el issue con la respuesta. Solo atiende issues abiertos por el dueño del repositorio.
 
 **Análisis en la nube (GitHub Actions)**
 - `.github/workflows/analizar.yml` corre cada noche (y a mano desde Actions → «Analizar partidas» → Run workflow, y al cambiar `jugadores.json`): para cada jugador baja las partidas nuevas de chess.com, las analiza con Stockfish nativo usando la misma lógica del sitio (`tools/analyze.mjs` + `core.js`) y guarda los resultados en la rama `datos`. El principal va primero en cada lote: si una noche no alcanza el tiempo, lo que queda pendiente es de los rivales y sigue la noche siguiente.
